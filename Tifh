@@ -1,0 +1,128 @@
+--[[
+      Invincible Fly V.3 (Fix Character Die + Move UI Up)
+--]]
+
+local player = game.Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local root = character:WaitForChild("HumanoidRootPart")
+local humanoid = character:WaitForChild("Humanoid")
+local camera = workspace.CurrentCamera
+local runService = game:GetService("RunService")
+
+local isFlying = false
+local animEnabled = true -- เปิด Animation ไว้เป็นค่าเริ่มต้น
+local speedLevel = 1
+local speeds = {60, 150, 400}
+
+-- === สร้าง Animation นินจา ===
+local flyAnim = Instance.new("Animation")
+flyAnim.AnimationId = "rbxassetid://656118834"
+local track
+
+-- === สร้าง UI ใหม่ (ย้ายขึ้นด้านบน) ===
+local ScreenGui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
+ScreenGui.Name = "InvincibleGuiV3"
+ScreenGui.ResetOnSpawn = false
+
+-- ปุ่ม FLY (อยู่บนซ้าย)
+local ToggleBtn = Instance.new("TextButton", ScreenGui)
+ToggleBtn.Size = UDim2.new(0, 90, 0, 40)
+ToggleBtn.Position = UDim2.new(0.5, -145, 0.05, 0)
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+ToggleBtn.Text = "FLY: OFF"
+ToggleBtn.TextColor3 = Color3.new(1,1,1)
+ToggleBtn.Font = Enum.Font.SourceSansBold
+ToggleBtn.TextSize = 18
+
+-- ปุ่ม SPEED (อยู่บนกลาง)
+local SpeedBtn = Instance.new("TextButton", ScreenGui)
+SpeedBtn.Size = UDim2.new(0, 90, 0, 40)
+SpeedBtn.Position = UDim2.new(0.5, -45, 0.05, 0)
+SpeedBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+SpeedBtn.Text = "SPEED: 1"
+SpeedBtn.TextColor3 = Color3.new(1,1,1)
+SpeedBtn.Font = Enum.Font.SourceSansBold
+SpeedBtn.TextSize = 18
+
+-- ปุ่ม ANIM (อยู่บนขวา) - ปุ่มเปิดปิดท่าทาง
+local AnimBtn = Instance.new("TextButton", ScreenGui)
+AnimBtn.Size = UDim2.new(0, 90, 0, 40)
+AnimBtn.Position = UDim2.new(0.5, 55, 0.05, 0)
+AnimBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 200)
+AnimBtn.Text = "ANIM: ON"
+AnimBtn.TextColor3 = Color3.new(1,1,1)
+AnimBtn.Font = Enum.Font.SourceSansBold
+AnimBtn.TextSize = 18
+
+-- ฟังก์ชันจัดการท่าทาง
+local function playAnim()
+    if animEnabled and isFlying then
+        if not track then track = humanoid:LoadAnimation(flyAnim) end
+        track:Play()
+    end
+end
+
+local function stopAnim()
+    if track then track:Stop() end
+end
+
+-- แก้บัคตัวละครตาย: ใช้ฟังก์ชันนี้แทน PlatformStand
+ToggleBtn.MouseButton1Click:Connect(function()
+    isFlying = not isFlying
+    if isFlying then
+        ToggleBtn.Text = "FLY: ON"
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(0, 180, 0)
+        humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
+        humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+        playAnim()
+    else
+        ToggleBtn.Text = "FLY: OFF"
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+        humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, true)
+        humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
+        stopAnim()
+        if root:FindFirstChild("BodyVelocity") then root.BodyVelocity:Destroy() end
+        if root:FindFirstChild("BodyGyro") then root.BodyGyro:Destroy() end
+    end
+end)
+
+-- ปุ่มเปิด/ปิด Animation
+AnimBtn.MouseButton1Click:Connect(function()
+    animEnabled = not animEnabled
+    if animEnabled then
+        AnimBtn.Text = "ANIM: ON"
+        AnimBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 200)
+        if isFlying then playAnim() end
+    else
+        AnimBtn.Text = "ANIM: OFF"
+        AnimBtn.BackgroundColor3 = Color3.fromRGB(100, 100, 100)
+        stopAnim()
+    end
+end)
+
+SpeedBtn.MouseButton1Click:Connect(function()
+    speedLevel = speedLevel + 1
+    if speedLevel > 3 then speedLevel = 1 end
+    SpeedBtn.Text = "SPEED: " .. speedLevel
+    -- (สีปุ่มเหมือนเดิม)
+end)
+
+runService.RenderStepped:Connect(function()
+    if not isFlying then return end
+    
+    local bv = root:FindFirstChild("BodyVelocity") or Instance.new("BodyVelocity", root)
+    local bg = root:FindFirstChild("BodyGyro") or Instance.new("BodyGyro", root)
+    
+    bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+    bg.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
+    
+    if humanoid.MoveDirection.Magnitude > 0 then
+        local direction = (humanoid.MoveDirection.Z * camera.CFrame.LookVector) + (humanoid.MoveDirection.X * camera.CFrame.RightVector)
+        bv.Velocity = direction.Unit * speeds[speedLevel]
+        if track then track:AdjustSpeed(2) end
+    else
+        bv.Velocity = Vector3.new(0, 0, 0)
+        if track then track:AdjustSpeed(0) end
+    end
+    bg.CFrame = CFrame.new(root.Position, root.Position + camera.CFrame.LookVector)
+end)
